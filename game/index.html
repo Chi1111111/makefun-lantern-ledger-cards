@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Ledger — a card duel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #10182b; color: #f3e9d2; font-family: Georgia, "Times New Roman", serif;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+  header { width: 100%; max-width: 1100px; padding: 14px 20px 4px; display: flex;
+           justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 26px; letter-spacing: 2px; color: #f0c75e; font-weight: normal; }
+  #roundLabel { color: #9fb0d0; font-size: 15px; }
+  main { width: 100%; max-width: 1100px; padding: 8px 20px 20px; flex: 1; display: flex; flex-direction: column; }
+  .fighter { display: flex; align-items: center; gap: 16px; padding: 8px 4px; }
+  .fighter .name { font-size: 19px; min-width: 190px; }
+  .fighter .name small { display: block; color: #9fb0d0; font-size: 13px; }
+  .hpbar { flex: 1; height: 18px; background: #26314d; border: 1px solid #46587e; border-radius: 9px; overflow: hidden; }
+  .hpfill { height: 100%; background: linear-gradient(90deg, #e07b39, #f0c75e); transition: width .35s; }
+  .hpnum { font-size: 19px; min-width: 92px; text-align: right; color: #f0c75e; }
+  .guard { min-width: 110px; color: #8fd0e8; font-size: 16px; }
+  .hand { display: flex; gap: 12px; justify-content: center; min-height: 168px; padding: 10px 0; flex-wrap: wrap; }
+  .card { width: 118px; height: 164px; background: #fdf6e3; color: #26314d; border-radius: 10px;
+          border: 2px solid #c9a84c; padding: 8px; position: relative; cursor: pointer;
+          box-shadow: 0 4px 10px rgba(0,0,0,.45); transition: transform .15s; user-select: none; }
+  .card:hover { transform: translateY(-8px); }
+  .card.unaffordable { opacity: .45; cursor: not-allowed; }
+  .card.unaffordable:hover { transform: none; }
+  .card .cost { position: absolute; top: -9px; left: -9px; width: 30px; height: 30px; border-radius: 50%;
+                background: #b5502a; color: #fff; font-size: 17px; font-weight: bold;
+                display: flex; align-items: center; justify-content: center; border: 2px solid #f0c75e; }
+  .card .suit { font-size: 30px; text-align: center; margin-top: 10px; }
+  .card .cname { text-align: center; font-size: 15px; font-weight: bold; margin: 2px 0 8px; }
+  .card .stats { display: flex; justify-content: space-between; font-size: 16px; padding: 0 4px; }
+  .card .atk { color: #b5502a; font-weight: bold; }
+  .card .def { color: #2a6db5; font-weight: bold; }
+  .card .key { text-align: center; color: #8a7a55; font-size: 12px; margin-top: 8px; }
+  .card.red .suit, .card.red .cname { color: #b03a2e; }
+  .card.back { background: repeating-linear-gradient(45deg, #2c3a5e 0 10px, #35466e 10px 20px);
+               border-color: #46587e; cursor: default; display: flex; align-items: center; justify-content: center; }
+  .card.back:hover { transform: none; }
+  .card.back span { font-size: 34px; color: #f0c75e; }
+  #midbar { display: flex; align-items: center; gap: 18px; padding: 6px 4px; }
+  #energy { font-size: 19px; color: #f0c75e; min-width: 170px; }
+  #energy .pip { display: inline-block; width: 15px; height: 15px; border-radius: 50%;
+                 border: 2px solid #f0c75e; margin-right: 4px; vertical-align: -2px; }
+  #energy .pip.on { background: #f0c75e; }
+  #log { flex: 1; color: #cdd8ee; font-size: 15px; min-height: 22px; }
+  button { background: #b5502a; color: #fff8ea; border: 2px solid #f0c75e; border-radius: 8px;
+           font-family: inherit; font-size: 17px; padding: 9px 22px; cursor: pointer; }
+  button:hover { background: #c95f36; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .overlay { position: fixed; inset: 0; background: rgba(8,12,24,.88); display: flex;
+             flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+             text-align: center; padding: 24px; z-index: 5; }
+  .overlay h2 { font-size: 52px; color: #f0c75e; font-weight: normal; letter-spacing: 3px; }
+  .overlay p { max-width: 620px; font-size: 17px; line-height: 1.55; color: #e6ddc6; }
+  .overlay .rules { text-align: left; font-size: 16px; line-height: 1.7; color: #cdd8ee; }
+  .hidden { display: none !important; }
+  footer { color: #71839f; font-size: 13px; padding: 0 20px 14px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#127982; LANTERN LEDGER</h1>
+  <div id="roundLabel">Round 1</div>
+</header>
+<main>
+  <div class="fighter">
+    <div class="name">The Ledger-Keeper<small>your opponent &middot; deck <span id="aiDeck">19</span></small></div>
+    <div class="hpbar"><div class="hpfill" id="aiHpFill" style="width:100%"></div></div>
+    <div class="hpnum" id="aiHpNum">24 / 24 HP</div>
+    <div class="guard" id="aiGuard">&#128737; Guard 0</div>
+  </div>
+  <div class="hand" id="aiHand"></div>
+  <div id="midbar">
+    <div id="energy"></div>
+    <div id="log">Your move. Play cards, then end your turn.</div>
+    <button id="endTurn">End Turn (Space)</button>
+  </div>
+  <div class="hand" id="playerHand"></div>
+  <div class="fighter">
+    <div class="name">You, the Lamplighter<small>your lantern &middot; deck <span id="plDeck">19</span></small></div>
+    <div class="hpbar"><div class="hpfill" id="plHpFill" style="width:100%"></div></div>
+    <div class="hpnum" id="plHpNum">24 / 24 HP</div>
+    <div class="guard" id="plGuard">&#128737; Guard 0</div>
+  </div>
+</main>
+<footer>Click a card (or press 1&ndash;7) to play it &middot; Space ends your turn &middot; R restarts</footer>
+
+<div class="overlay" id="titleScreen">
+  <h2>&#127982; LANTERN LEDGER</h2>
+  <p>The Ledger-Keeper collects debts in lamplight. Settle yours before your lantern
+     goes out: play cards to strike his flame or guard your own.</p>
+  <div class="rules">
+    &#8226; Each card costs <b>energy</b> (top-left coin). Energy refills each round and grows over time.<br>
+    &#8226; <b style="color:#e88a5f">ATK</b> burns the opponent; their <b style="color:#8fd0e8">Guard</b> absorbs it first.<br>
+    &#8226; <b style="color:#8fd0e8">DEF</b> adds to your Guard. Guard lasts until it is spent absorbing hits.<br>
+    &#8226; You draw 2 cards a round (hand limit 7); unspent energy does not carry over.<br>
+    &#8226; First lantern to reach 0 HP loses the ledger. Cheap guard early, heavy burn late.
+  </div>
+  <button id="startBtn">Light the Lantern (Enter)</button>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <h2 id="endTitle">DEBT SETTLED</h2>
+  <p id="endText"></p>
+  <button id="againBtn">Play Again (R)</button>
+</div>
+
+<script>
+"use strict";
+// Lantern Ledger — an original turn-based card duel.
+// Suits are lantern guilds; every card trades energy for attack and/or guard.
+var SUITS = [
+  { glyph: "\u2660", guild: "Soot",  red: false },
+  { glyph: "\u2665", guild: "Ember", red: true  },
+  { glyph: "\u2663", guild: "Wick",  red: false },
+  { glyph: "\u2666", guild: "Glass", red: true  }
+];
+var NAMES = ["Spark", "Tallow", "Flint", "Cinder", "Wick-Tender", "Oil Flask",
+             "Storm Match", "Beacon", "Furnace Heart", "Night Watch"];
+// [cost, atk, def] templates; each suit contributes the same ten ranks.
+var RANKS = [
+  [1, 2, 0], [1, 1, 2], [1, 0, 3], [2, 4, 0], [2, 2, 3],
+  [2, 3, 2], [3, 6, 0], [3, 4, 4], [4, 8, 1], [4, 5, 6]
+];
+var MAX_HP = 24, HAND_LIMIT = 7;
+
+function buildDeck() {
+  var deck = [];
+  SUITS.forEach(function (suit) {
+    RANKS.forEach(function (r, i) {
+      deck.push({ suit: suit, name: NAMES[i], cost: r[0], atk: r[1], def: r[2] });
+    });
+  });
+  for (var i = deck.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = deck[i]; deck[i] = deck[j]; deck[j] = t;
+  }
+  return deck;
+}
+
+function newFighter() {
+  return { hp: MAX_HP, guard: 0, deck: buildDeck(), hand: [], discard: [] };
+}
+
+var player, ai, round, energy, maxEnergy, busy, gameOver;
+
+function draw(f, n) {
+  for (var i = 0; i < n; i++) {
+    if (f.hand.length >= HAND_LIMIT) return;
+    if (f.deck.length === 0) { f.deck = f.discard; f.discard = []; shuffle(f.deck); }
+    if (f.deck.length === 0) return;
+    f.hand.push(f.deck.pop());
+  }
+}
+function shuffle(a) {
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+}
+
+// Resolve one played card: attack burns through guard first, then HP.
+function resolve(attacker, defender, card) {
+  var absorbed = Math.min(defender.guard, card.atk);
+  defender.guard -= absorbed;
+  var through = card.atk - absorbed;
+  defender.hp = Math.max(0, defender.hp - through);
+  attacker.guard += card.def;
+  return { absorbed: absorbed, through: through };
+}
+
+function describe(who, card, res) {
+  var s = who + " played " + card.suit.glyph + " " + card.name +
+          " (cost " + card.cost + ", ATK " + card.atk + ", DEF " + card.def + ")";
+  if (card.atk > 0) {
+    s += " — " + res.through + " damage through" +
+         (res.absorbed > 0 ? ", " + res.absorbed + " absorbed by Guard" : "");
+  }
+  if (card.def > 0) s += "; +" + card.def + " Guard";
+  return s + ".";
+}
+
+function log(msg) { document.getElementById("log").textContent = msg; }
+
+function render() {
+  document.getElementById("roundLabel").textContent = "Round " + round;
+  document.getElementById("aiHpFill").style.width = (ai.hp / MAX_HP * 100) + "%";
+  document.getElementById("plHpFill").style.width = (player.hp / MAX_HP * 100) + "%";
+  document.getElementById("aiHpNum").textContent = ai.hp + " / " + MAX_HP + " HP";
+  document.getElementById("plHpNum").textContent = player.hp + " / " + MAX_HP + " HP";
+  document.getElementById("aiGuard").innerHTML = "&#128737; Guard " + ai.guard;
+  document.getElementById("plGuard").innerHTML = "&#128737; Guard " + player.guard;
+  document.getElementById("aiDeck").textContent = ai.deck.length;
+  document.getElementById("plDeck").textContent = player.deck.length;
+
+  var pips = "";
+  for (var i = 0; i < maxEnergy; i++) {
+    pips += '<span class="pip' + (i < energy ? " on" : "") + '"></span>';
+  }
+  document.getElementById("energy").innerHTML =
+    "Energy " + energy + "/" + maxEnergy + " &nbsp;" + pips;
+
+  var aiHand = document.getElementById("aiHand");
+  aiHand.innerHTML = "";
+  ai.hand.forEach(function () {
+    var d = document.createElement("div");
+    d.className = "card back";
+    d.innerHTML = "<span>&#127982;</span>";
+    aiHand.appendChild(d);
+  });
+
+  var plHand = document.getElementById("playerHand");
+  plHand.innerHTML = "";
+  player.hand.forEach(function (card, idx) {
+    var d = document.createElement("div");
+    d.className = "card" + (card.suit.red ? " red" : "") +
+                  (card.cost > energy || busy || gameOver ? " unaffordable" : "");
+    d.innerHTML =
+      '<div class="cost">' + card.cost + "</div>" +
+      '<div class="suit">' + card.suit.glyph + "</div>" +
+      '<div class="cname">' + card.name + "</div>" +
+      '<div class="stats"><span class="atk">ATK ' + card.atk + '</span>' +
+      '<span class="def">DEF ' + card.def + "</span></div>" +
+      '<div class="key">' + card.suit.guild + " guild &middot; key " + (idx + 1) + "</div>";
+    d.addEventListener("click", function () { playCard(idx); });
+    plHand.appendChild(d);
+  });
+
+  document.getElementById("endTurn").disabled = busy || gameOver;
+}
+
+function checkEnd() {
+  if (ai.hp <= 0 || player.hp <= 0) {
+    gameOver = true;
+    var won = ai.hp <= 0;
+    document.getElementById("endTitle").textContent = won ? "DEBT SETTLED" : "LANTERN OUT";
+    document.getElementById("endText").textContent = won
+      ? "The Ledger-Keeper's flame gutters and dies in round " + round +
+        ". Your lantern still burns at " + player.hp + " HP — the ledger is yours."
+      : "Your lantern goes dark in round " + round + " with the Ledger-Keeper at " +
+        ai.hp + " HP. The debt, unfortunately, survives you.";
+    document.getElementById("endScreen").classList.remove("hidden");
+    render();
+    return true;
+  }
+  return false;
+}
+
+function playCard(idx) {
+  if (busy || gameOver) return;
+  var card = player.hand[idx];
+  if (!card || card.cost > energy) {
+    if (card) log("Not enough energy for " + card.name + " (needs " + card.cost + ").");
+    return;
+  }
+  energy -= card.cost;
+  player.hand.splice(idx, 1);
+  player.discard.push(card);
+  var res = resolve(player, ai, card);
+  log(describe("You", card, res));
+  render();
+  checkEnd();
+}
+
+function aiTurn() {
+  busy = true;
+  render();
+  var aiEnergy = maxEnergy;
+  var steps = [];
+  // Greedy keeper: bank guard when hurt or exposed, otherwise burn hard.
+  while (true) {
+    var affordable = ai.hand.filter(function (c) { return c.cost <= aiEnergy; });
+    if (affordable.length === 0) break;
+    affordable.sort(function (a, b) {
+      var scoreA = a.atk * 2 + a.def + (ai.hp <= 10 ? a.def * 2 : 0);
+      var scoreB = b.atk * 2 + b.def + (ai.hp <= 10 ? b.def * 2 : 0);
+      return scoreB - scoreA;
+    });
+    var pick = affordable[0];
+    aiEnergy -= pick.cost;
+    ai.hand.splice(ai.hand.indexOf(pick), 1);
+    ai.discard.push(pick);
+    steps.push(pick);
+    if (aiEnergy === 0) break;
+  }
+  var i = 0;
+  function step() {
+    if (i >= steps.length) {
+      if (checkEnd()) return;
+      round += 1;
+      maxEnergy = Math.min(6, 3 + Math.floor((round - 1) / 2));
+      energy = maxEnergy;
+      draw(player, 2);
+      draw(ai, 2);
+      busy = false;
+      log("Round " + round + ". Your move — energy refilled to " + energy + ".");
+      render();
+      return;
+    }
+    var card = steps[i++];
+    var res = resolve(ai, player, card);
+    log(describe("The Ledger-Keeper", card, res));
+    render();
+    if (checkEnd()) return;
+    setTimeout(step, 750);
+  }
+  if (steps.length === 0) log("The Ledger-Keeper passes, watching your flame.");
+  setTimeout(step, 650);
+}
+
+function endTurn() {
+  if (busy || gameOver) return;
+  aiTurn();
+}
+
+function startGame() {
+  player = newFighter();
+  ai = newFighter();
+  round = 1;
+  maxEnergy = 3;
+  energy = 3;
+  busy = false;
+  gameOver = false;
+  draw(player, 5);
+  draw(ai, 5);
+  document.getElementById("titleScreen").classList.add("hidden");
+  document.getElementById("endScreen").classList.add("hidden");
+  log("Your move. Play cards, then end your turn.");
+  render();
+}
+
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("againBtn").addEventListener("click", startGame);
+document.getElementById("endTurn").addEventListener("click", endTurn);
+document.addEventListener("keydown", function (e) {
+  var titleVisible = !document.getElementById("titleScreen").classList.contains("hidden");
+  if (titleVisible && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); startGame(); return; }
+  if (e.key === "r" || e.key === "R") { startGame(); return; }
+  if (gameOver || busy) return;
+  if (e.key === " " || e.key === "Enter") { e.preventDefault(); endTurn(); return; }
+  var n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 7) playCard(n - 1);
+});
+
+// Idle table behind the title screen so the board is never blank.
+player = newFighter(); ai = newFighter();
+round = 1; maxEnergy = 3; energy = 3; busy = false; gameOver = false;
+draw(player, 5); draw(ai, 5);
+render();
+</script>
+</body>
+</html>
